@@ -1,6 +1,7 @@
-# PROTOCOL v1.0 · 契约总索引 + 驱动路由
+# PROTOCOL v1.1 · 契约总索引 + 驱动路由 + 自动同步流水线
 
 > 状态：ACTIVE · 生效 2026-12-23 · 适用于任何"单文件自动注入 + 多文件按需读取"的 agent 记忆体系。
+> **v1.1 新增：** 三层自动热更新流水线（L1 全自动 / L2 白名单元数据 dry-run / L3 协议检测），详见 `02_COORDINATION/automation-pipeline.md`。v1.0 基线保留在 CHANGELOG。
 
 ---
 

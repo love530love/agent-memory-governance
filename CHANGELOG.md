@@ -2,6 +2,15 @@
 
 > 倒序（最新在上）。私有仓 tag 仅作版本对齐索引，不含任何私有内容。
 
+## PROTOCOL v1.1 · 2026-12-23
+
+- 新增 `02_COORDINATION/automation-pipeline.md`：三层自动热更新流水线（L1 全自动 / L2 白名单元数据默认 dry-run / L3 协议差异检测）、触发组合、护栏清单、验收测试。
+- 新增 `03_TOOLS/sync_memory.py`：体检 fail-closed、内容 hash 幂等、本地无远端快照校验、私人仓元数据同步、L2 双白名单硬校验、L3 协议检测。
+- 新增 skill `memory-sync`（用户级）：任何 agent 改完记忆自动调用；配套 Windows 用户级每日兜底定时任务。
+- 更新 `00_PROTOCOL.md`、`README.md` 至 v1.1。
+- **验收实测**：dry-run ok、超预算 `--budget 1000` fail-closed EXIT=1、真实 L1 推送 + L2 仅 dry-run、二次运行 hash 幂等跳过。
+- **版本对齐：** 私人仓 `agent-memory-vault` tag `v2026.12.23-3` 声明遵循 PROTOCOL v1.1。
+
 ## PROTOCOL v1.0 · 2026-12-23
 
 - 发布 `00_PROTOCOL.md`：契约总索引 + 驱动路由通用规范（C1/C2/C3 职责、驱动表准则、事实分级）。

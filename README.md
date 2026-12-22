@@ -2,7 +2,7 @@
 
 > **性质：** 公开（PUBLIC）· 记忆治理协议研究、设计、验证与协同升级
 > **配套私人仓：** `love530love/agent-memory-vault`（PRIVATE，个人真相源，**不公开**）
-> **当前协议版本：** `PROTOCOL v1.0`（2026-12-23）
+> **当前协议版本：** `PROTOCOL v1.1`（2026-12-23）
 > **建立：** 2026-12-23 · 作者 love（WorkBuddy 协作）
 
 ---
@@ -47,8 +47,8 @@ AI agent 的记忆文件（如 `MEMORY.md`）会被每会话自动注入，因�
 |---|---|
 | [00_PROTOCOL.md](./00_PROTOCOL.md) | `PROTOCOL v1.0` 契约总索引 + 驱动路由通用规范 |
 | [01_DESIGN/](./01_DESIGN/) | 四层架构、路由契约设计准则、承载力模型 |
-| [02_COORDINATION/](./02_COORDINATION/) | 双仓同步协调协议、升级操作清单 |
-| [03_TOOLS/](./03_TOOLS/) | 通用记忆体检脚本（字符数计量、断链/孤儿检测） |
+| [02_COORDINATION/](./02_COORDINATION/) | 双仓同步协调协议、自动热更新流水线 v1.1、升级操作清单 |
+| [03_TOOLS/](./03_TOOLS/) | 通用记忆体检脚本 + 三层同步流水线 `sync_memory.py` |
 | [04_CASES/](./04_CASES/) | 脱敏实战案例与量化曲线 |
 | [05_ROADMAP.md](./05_ROADMAP.md) | 更高承载力方法的待验证方向 |
 | [CHANGELOG.md](./CHANGELOG.md) | 协议版本演进与私人仓 tag 对齐表 |
