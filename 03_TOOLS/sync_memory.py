@@ -230,15 +230,12 @@ def main() -> int:
 
     content_hash = hash_members(memory, notes)
     state_file = snapshots / ".sync_hash.json"
-    prev_hash = ""
+    prev = {}
     if state_file.exists():
         try:
-            prev_hash = json.loads(state_file.read_text(encoding="utf-8")).get("hash", "")
+            prev = json.loads(state_file.read_text(encoding="utf-8"))
         except Exception:
-            prev_hash = ""
-    changed = content_hash != prev_hash
-    print(f"{OK if changed else WARN} 内容 hash: {content_hash[:12]} "
-          f"({'有变更' if changed else '无变更，跳过 L1'})")
+            prev = {}
 
     # 从公开仓读取当前协议版本
     pver = "PROTOCOL v1.0"
@@ -249,6 +246,18 @@ def main() -> int:
     _, tag_out = git(vault, "tag", "-l", "v*")
     tags = sorted(t.strip() for t in tag_out.splitlines() if t.strip())
     actual_vault_tag = tags[-1] if tags else short_tag()
+
+    # 复合状态键：正文 hash + 协议版本 + 对齐 tag（协议升级也能触发元数据刷新）
+    reasons = []
+    if content_hash != prev.get("hash"):
+        reasons.append("内容变更")
+    if pver != prev.get("protocol"):
+        reasons.append("协议升级")
+    if actual_vault_tag != prev.get("vault_tag"):
+        reasons.append("tag 变更")
+    changed = bool(reasons)
+    print(f"{OK if changed else WARN} 状态键: {content_hash[:12]} / {pver} / {actual_vault_tag} "
+          f"({'、'.join(reasons) if reasons else '无变更，跳过 L1'})")
 
     meta = {
         "protocol": pver,
@@ -265,7 +274,9 @@ def main() -> int:
         print(f"{OK} L1 本地快照:", l1_local_snapshot(memory, notes, snapshots, content_hash))
         print(f"{OK} L1 私人仓元数据:", l1_private_sync(vault, meta, dry=False))
         state_file.parent.mkdir(parents=True, exist_ok=True)
-        state_file.write_text(json.dumps({"hash": content_hash, "date": today()}, indent=2), encoding="utf-8")
+        state_file.write_text(json.dumps(
+            {"hash": content_hash, "protocol": pver, "vault_tag": actual_vault_tag, "date": today()},
+            indent=2, ensure_ascii=False), encoding="utf-8")
     elif a.dry_run_l1:
         print("L1 DRY-RUN：跳过快照与推送")
     else:
