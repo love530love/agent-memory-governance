@@ -167,6 +167,23 @@ class Reachability(Fixture):
             f.write("- [a](deep-a.md)\n")
         self.assertEqual(self.check(["--check-reach", snap]).rc, 0)
 
+    def test_reach_reports_how_many_routes_it_actually_checked(self):
+        # Exit 0 with no tally is indistinguishable from a reach check that never ran.
+        snap = os.path.join(self.tmp.name, "old.md")
+        with open(snap, "w", encoding="utf-8") as f:
+            f.write("- [a](deep-a.md)\n- [b](deep-a.md)\n")
+        out = self.check(["--check-reach", snap]).out
+        self.assertIn("reach", out)
+        self.assertRegex(out.replace(" ", ""), r"reach\d+/2")
+
+    def test_reach_snapshot_with_no_routes_cannot_read_as_verified(self):
+        snap = os.path.join(self.tmp.name, "old.md")
+        with open(snap, "w", encoding="utf-8") as f:
+            f.write("# just a heading, no routes\n")
+        out = self.check(["--check-reach", snap]).out
+        self.assertRegex(out.replace(" ", ""), r"reach0")
+        self.assertIn("notverified", out.replace(" ", "").lower())
+
 
 class Safety(Fixture):
     def test_missing_root_is_reported_not_silently_zero(self):

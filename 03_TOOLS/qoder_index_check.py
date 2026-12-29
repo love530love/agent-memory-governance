@@ -97,6 +97,7 @@ def check_root(root, reach=None, stats=True):
     r["dangling"] = r["unlisted_shards"] = r["unregistered"] = r["shards"] = 0
     r["unpageable"] = r["fat_targets"] = 0
     r["dangling_names"] = r["unlisted_names"] = r["unregistered_names"] = []
+    r["reach_checked"] = r["reach_broken"] = None
     if not os.path.isfile(hot_path):
         r["verdicts"].append("MISSING")
         r["detail"].append("no MEMORY.md in " + root)
@@ -173,6 +174,8 @@ def check_root(root, reach=None, stats=True):
         broken = [t for t in reach
                   if not os.path.basename(t) in reachable
                   or not os.path.exists(resolve(root, t) or "")]
+        r["reach_checked"] = len(reach)
+        r["reach_broken"] = len(broken)
         if broken:
             r["verdicts"].append("REACH-BREAK")
             r["detail"].extend("route lost since snapshot: " + t for t in broken[:6])
@@ -191,6 +194,11 @@ def report(label, r):
     print("  shards         %7d   unlisted %d   %s"
           % (r["shards"], r["unlisted_shards"], " ".join(r["unlisted_names"])))
     print("  unregistered   %7d   %s" % (r["unregistered"], " ".join(r["unregistered_names"])))
+    if r["reach_checked"] is not None:
+        land = "routes land" if r["reach_checked"] else "snapshot routes -- NOT VERIFIED"
+        print("  reach          %7d/%d %s%s" % (r["reach_checked"] - (r["reach_broken"] or 0),
+                                                r["reach_checked"], land,
+                                                "" if r["reach_checked"] else " (empty snapshot)"))
     if r["unpageable"] is None:
         print("  pageability    (skipped: --no-stats)")
     else:
@@ -261,7 +269,8 @@ def main():
             blocked.append("%s:MISSING" % label)
             per_root.append({"label": label, "root": os.path.abspath(root), "bytes": 0,
                              "entries": 0, "hidden": 0, "shards": 0, "hard": ["MISSING"],
-                             "dangling_names": [], "unregistered_names": []})
+                             "dangling_names": [], "unregistered_names": [],
+                             "reach": None, "reach_broken": None})
             continue
         r = check_root(root, reach, stats=not a.no_stats)
         report(label, r)
@@ -297,6 +306,7 @@ def main():
                          "hard": hard + worse, "owing": owing,
                          "dangling_names": r["dangling_names"],
                          "unregistered": r["unregistered"], "unlisted": r["unlisted_shards"],
+                         "reach": r["reach_checked"], "reach_broken": r["reach_broken"],
                          "unregistered_names": r["unregistered_names"],
                          "unlisted_names": r["unlisted_names"][:6]})
 
