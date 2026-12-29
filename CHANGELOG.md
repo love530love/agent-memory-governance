@@ -8,8 +8,7 @@
 - **修正既有工具的单位错误**：`03_TOOLS/memory_health.py` 以字符数比字节预算（`n <= a.budget`，`--budget` 默认 4000），同一文件按字符读 61%、按字节读 92% ⇒ 尺子看不见被测变化。方案：加 `--unit {chars,bytes}`，默认 `chars` 保持既有调用方语义。
 - 本机具体路径、体量、SQLite 67 表白名单与 `chat_session` 排除规则**只在私有仓** `04_governance/qoder-adapter-profile.md`，本仓零正文。
 - **实现 `03_TOOLS/qoder_index_check.py`**（19 项测试，`test_qoder_index_check.py`）：根目录参数化 + 自动发现（user / 每个已绑定 project / app 三层）；硬阻断 = `OVER-BUDGET / DANGLING / REACH-BREAK / MISSING`，棘轮项 = `LONG-LINE / FAT-TITLE / MALFORMED / PARTIALLY-INJECTED / UNLISTED-SHARD / UNPAGEABLE / FAT-TARGET / UNREGISTERED`（首跑只记 DEBT，`--rebase` 冻结后才在恶化时阻断）；`--check-reach <快照>` 用于重构后证明旧索引每条路由仍能落地；`--no-stats` 为 hook 快速路径（不读目标正文）。
-- **本机实测（2026-12-29）**：26 个热层、503 条索引、合计 102,717 B；一个 project 热层 **28,869 B = 预算 115%，99 条注入 / 24 条被静默丢弃**；用户层发现 1 个**无任何路由指向的记忆件**（`windows-host-query-hangs.md`，5,311 B，12-28 写入）——这正是机制要抓的丢失模式。三条 `UNPAGEABLE` 是真长行（1,450 / 1,297 / 4,568 字符）。
-- **耗时闸（hook 预算 <1.5 s）**：`--no-stats` 双根 619 ms、含 stats 1,193 ms、全量发现 2,519 ms ⇒ SessionStart/Stop 只查「用户层 + 本会话 project 层」，全量发现留给同步轮。
+- 本机实测明细见私有仓 `04_governance/qoder-adapter-profile.md` §量尺落地记录：热层数量、逐根字节、被静默丢弃的条数、无路由记忆件的文件名一律不进本仓。量级结论三条——至少一个 project 热层已超预算并在静默丢条目；`UNREGISTERED` 首跑即抓到真实丢失件；hook 快速路径双根 <700 ms、含正文扫描约 1.2 s、全量发现约 2.5 s ⇒ **SessionStart/Stop 只查「用户层 + 本会话 project 层」，全量发现留给同步轮**。
 - 版本升版与插件发布同轮进行（遵循本仓发布纪律：升版 → 测试 → commit → push → tag）。
 
 ## PROTOCOL v1.1 · 2026-12-23
