@@ -45,10 +45,11 @@ AI agent 的记忆文件（如 `MEMORY.md`）会被每会话自动注入，因�
 
 | 路径 | 内容 |
 |---|---|
-| [00_PROTOCOL.md](./00_PROTOCOL.md) | `PROTOCOL v1.0` 契约总索引 + 驱动路由通用规范 |
+| [00_PROTOCOL.md](./00_PROTOCOL.md) | `PROTOCOL v1.1` 契约总索引 + 驱动路由通用规范 |
 | [01_DESIGN/](./01_DESIGN/) | 四层架构、路由契约设计准则、承载力模型 |
 | [02_COORDINATION/](./02_COORDINATION/) | 双仓同步协调协议、自动热更新流水线 v1.1、升级操作清单 |
-| [03_TOOLS/](./03_TOOLS/) | 通用记忆体检脚本 + 三层同步流水线 `sync_memory.py` |
+| [03_TOOLS/](./03_TOOLS/) | 注入预算权威尺 `qoder_index_check.py`、通用体检 `memory_health.py`、三层同步流水线 `sync_memory.py` |
+| [hooks/](./hooks/) | `memory-index-gate` 插件的 `SessionStart` / `Stop` 闸门（开场读数、收工只报要动手的项） |
 | [04_CASES/](./04_CASES/) | 脱敏实战案例与量化曲线 |
 | [05_ROADMAP.md](./05_ROADMAP.md) | 更高承载力方法的待验证方向 |
 | [CHANGELOG.md](./CHANGELOG.md) | 协议版本演进与私人仓 tag 对齐表 |
@@ -59,7 +60,7 @@ AI agent 的记忆文件（如 `MEMORY.md`）会被每会话自动注入，因�
 
 1. 读 `00_PROTOCOL.md`，理解"总索引 ≠ 静态目录，而是驱动指令"。
 2. 读 `01_DESIGN/capacity-model.md`，理解为什么分片不自动注入也能扩容。
-3. 用 `03_TOOLS/memory_health.py` 给你的 `MEMORY.md` 做一次体检。
+3. 用 `03_TOOLS/qoder_index_check.py` 做字节口径的权威体检（`memory_health.py` 默认字符口径，保留给既有调用方，需要字节时 `--unit bytes`）。
 4. 按 `02_COORDINATION/upgrade-checklist.md` 执行分层重构与版本兜底。
 
 ---
@@ -67,6 +68,6 @@ AI agent 的记忆文件（如 `MEMORY.md`）会被每会话自动注入，因�
 ## 核心结论（先记住这四条）
 
 1. **只有 `MEMORY.md` 自动注入**；其余子记忆靠路由指令按需读取，零上下文成本。
-2. **预算按字符数算，不是字节数**（中文 UTF-8 一字 3 字节）。
+2. **注入预算按字节算，行与标题按字符算**（Qoder：切片 25,000 **字节**，行限 150 / 标题限 60 **字符**）。中文 UTF-8 一字 3 字节 ⇒ 同一份索引按字符读 61%、按字节读已是 92%，尺子用错单位就永远看不见被测的变化。
 3. **重复才是膨胀的真凶**：同一件事只在一个地方写权威全文，其余留一行指针。
 4. **永远不丢字**：压缩前先做本地 git 快照或确认在外层版本历史里。

@@ -30,6 +30,8 @@
 - hook 快速路径实测：session-start ≈0.7 s、stop ≈0.6 s，单轮输出限 700 字符（开场读数每会话都占上下文）。
 - **`--check-reach` 自身是一次静默尺子**：旧实现只在「有路由断裂」时打印，通过时一行都不输出——`EXIT=0` 与「reach 检查根本没跑」读起来完全一样，而这正是本轮要防的那类失败（和索引超预算静默丢条目同源）。先写两条 RED（`AssertionError: 'reach' not found`）再改：报告固定打印 `reach N/M routes land`，快照零路由时打印 `NOT VERIFIED (empty snapshot)` 而不是留白；`--json` 增 `reach` / `reach_broken` 两个字段（MISSING 根也带，值为 null）。
 - 测试按模块实数（12-29 逐模块跑）：gate 26 · sync 45 · index 23 · health 7，`discover -s 03_TOOLS` 101 项 OK、EXIT=0。此前本节记「26 + 43 / 98」是提交时就已过期的一次计数——插件轮同时给索引尺补了 2 项、给同步尺补了 2 项，写数字的那一行没跟着改。**跑法本身要写死**：在仓库根跑 `discover -s .` 得到 `Ran 0 tests`（测试全在 `03_TOOLS/` 下，根目录无包标记），它靠 EXIT=5 才没伪装成绿灯。
+- **本仓首页自己就写着错的单位**：`README.md`「核心结论」第二条长期记「预算按字符数算，不是字节数」——正是本轮在 `memory_health.py` 里修掉的同一处单位错误，只是它写在最能被人读到的地方。已改为「注入预算按字节、行与标题按字符」并带上 61%/92% 的实测口径；五分钟上手第 3 步改指权威尺 `qoder_index_check.py`，目录导览补 `hooks/` 一行、协议版本 `v1.0`→`v1.1`。教训：**改完尺子要顺着文档链往上查谁在教错的口径**，否则工具修好了、门面还在教旧错。
+- 插件 `memory-index-gate` 升版 **0.1.1**（出货包含 `03_TOOLS/qoder_index_check.py`，尺子行为变了就必须重装）；ZIP 由 `v0.1.1` tag 去掉 `03_TOOLS/test_*` 四项打成，逐文件按 `zf.read()` 对 `git show v0.1.1:<path>` 折 CRLF 比对，不用「包内 == 工作树」那条恒等式当守卫。
 - 版本升版与插件发布同轮进行（遵循本仓发布纪律：升版 → 测试 → commit → push → tag）。
 
 ## PROTOCOL v1.1 · 2026-12-23
