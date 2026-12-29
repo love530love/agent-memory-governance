@@ -2,6 +2,13 @@
 
 > 倒序（最新在上）。私有仓 tag 仅作版本对齐索引，不含任何私有内容。
 
+## 设计定稿 · 未发布 · 2026-12-29
+
+- 新增 `01_DESIGN/2026-12-29-qoder-memory-adapter-design.md`：Qoder 记忆适配器（PROTOCOL v1.2 草案）。平台事实取证到字节单位（25,000 **字节**注入切片 / 150 与 60 **字符**行限 / 超预算静默拒写）；新增三源全保真镜像、`SessionStart` + `Stop` 双 hook、ratchet 基线（存量债务只报告、恶化才阻断）、`REACH-BREAK` 与 `UNREGISTERED` 两项机检。
+- **修正既有工具的单位错误**：`03_TOOLS/memory_health.py` 以字符数比字节预算（`n <= a.budget`，`--budget` 默认 4000），同一文件按字符读 61%、按字节读 92% ⇒ 尺子看不见被测变化。方案：加 `--unit {chars,bytes}`，默认 `chars` 保持既有调用方语义。
+- 本机具体路径、体量、SQLite 67 表白名单与 `chat_session` 排除规则**只在私有仓** `04_governance/qoder-adapter-profile.md`，本仓零正文。
+- 版本升版与工具实现同轮进行（遵循本仓发布纪律：升版 → 测试 → commit → push → tag）。
+
 ## PROTOCOL v1.1 · 2026-12-23
 
 - 新增 `02_COORDINATION/automation-pipeline.md`：三层自动热更新流水线（L1 全自动 / L2 白名单元数据默认 dry-run / L3 协议差异检测）、触发组合、护栏清单、验收测试。
