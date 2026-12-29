@@ -2,6 +2,7 @@
 """Tests for qoder_index_check.py -- the byte-budget authority for Qoder hot layers."""
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -126,6 +127,21 @@ class Ratchet(Fixture):
         self.write("MEMORY.md", "# index\n\n" + LINE + "- [" + "长" * 200 + "](deep-a.md)\n")
         self.check(["--baseline", self.bl, "--rebase"])
         self.assertEqual(self.check(["--baseline", self.bl]).rc, 0)
+
+    def test_line_limit_is_measured_on_content_not_storage_width(self):
+        # The 150-char limit describes the line's characters; the budget describes disk bytes.
+        # Counting the CR as a character turns an exactly-150 line into fake LONG-LINE debt.
+        prefix = "- [标题](deep-a.md) — "
+        at_limit = prefix + "甲" * (150 - len(prefix)) + "\n"
+        over = prefix + "甲" * (151 - len(prefix)) + "\n"
+        self.assertEqual(len(at_limit.rstrip("\n")), 150)  # premise: this line sits on the limit
+        crlf = ("# index\n\n" + at_limit + over).replace("\n", "\r\n").encode("utf-8")
+        with open(os.path.join(self.root, "MEMORY.md"), "wb") as f:
+            f.write(crlf)
+        counts = re.search(r"long lines\s+(\d+)\s+.*fat titles\s+(\d+)", self.check().out)
+        self.assertIsNotNone(counts, self.check().out)
+        self.assertEqual(counts.group(1), "1")
+        self.assertEqual(self.check(["--json"]).json["roots"][0]["bytes"], len(crlf))
 
     def test_unregistered_file_blocks_once_rebased(self):
         self.check(["--baseline", self.bl, "--rebase"])

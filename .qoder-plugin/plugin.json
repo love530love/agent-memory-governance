@@ -1,7 +1,7 @@
 {
   "name": "memory-index-gate",
   "displayName": "Memory Index Gate",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Qoder 记忆索引体检：把 MEMORY.md 的注入预算变成开场可见、收工可查的硬约束",
   "author": {
     "name": "love530love"

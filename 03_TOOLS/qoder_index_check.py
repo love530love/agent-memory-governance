@@ -8,6 +8,8 @@ Line and title limits are measured in CHARACTERS (150 / 60), which is exactly wh
 CJK-heavy index looks fine by chars while already losing entries by bytes.
 The budget byte count is the file's raw on-disk size: text-mode reads turn CRLF into LF and
 hide one byte per line, which understates usage -- the wrong direction for a budget gauge.
+The character limits go the other way: they describe the line's content, so a CRLF layer has
+its CR stripped before measuring. Counting it would turn an exactly-150 line into fake debt.
 
 Canonical index line: "- [title](file.md) — gist", title <=60 chars, whole line <=150.
 
@@ -115,7 +117,7 @@ def check_root(root, reach=None, stats=True):
     raw = read_bytes(hot_path)
     hot = raw.decode("utf-8", "replace")
     lines = hot.split("\n")
-    idx = [l for l in lines if l.startswith("- [")]
+    idx = [l[:-1] if l.endswith("\r") else l for l in lines if l.startswith("- [")]
     parsed = [(l, LINE.match(l)) for l in idx]
     r["bytes"] = len(raw)
     r["lines"] = len(lines)
