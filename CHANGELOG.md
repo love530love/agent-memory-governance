@@ -9,6 +9,10 @@
 - 本机具体路径、体量、SQLite 67 表白名单与 `chat_session` 排除规则**只在私有仓** `04_governance/qoder-adapter-profile.md`，本仓零正文。
 - **实现 `03_TOOLS/qoder_index_check.py`**（19 项测试，`test_qoder_index_check.py`）：根目录参数化 + 自动发现（user / 每个已绑定 project / app 三层）；硬阻断 = `OVER-BUDGET / DANGLING / REACH-BREAK / MISSING`，棘轮项 = `LONG-LINE / FAT-TITLE / MALFORMED / PARTIALLY-INJECTED / UNLISTED-SHARD / UNPAGEABLE / FAT-TARGET / UNREGISTERED`（首跑只记 DEBT，`--rebase` 冻结后才在恶化时阻断）；`--check-reach <快照>` 用于重构后证明旧索引每条路由仍能落地；`--no-stats` 为 hook 快速路径（不读目标正文）。
 - 本机实测明细见私有仓 `04_governance/qoder-adapter-profile.md` §量尺落地记录：热层数量、逐根字节、被静默丢弃的条数、无路由记忆件的文件名一律不进本仓。量级结论三条——至少一个 project 热层已超预算并在静默丢条目；`UNREGISTERED` 首跑即抓到真实丢失件；hook 快速路径双根 <700 ms、含正文扫描约 1.2 s、全量发现约 2.5 s ⇒ **SessionStart/Stop 只查「用户层 + 本会话 project 层」，全量发现留给同步轮**。
+- **实现 `hooks/gate.py` + `hooks/run.sh` + `hooks/hooks.json`（可安装插件 `memory-index-gate` 0.1.0）**：`SessionStart` 打印注入契约与「用户层 + 本会话 project 层」读数，`Stop`（`async`）只报需要动手的项（`OVER-BUDGET / MISSING / DANGLING / UNREGISTERED` + 首次入债提示）。三条硬约束各带测试：一律 EXIT=0（阻断会话的闸门会被删掉，而丢条目是可恢复的）、零出网（读文件 + 一次 import，无 subprocess/网络模块）、**不复制尺子**——加载 `qoder_index_check.py` 读它的 `--json`，预算常量单源。权威尺为此补投影 `entries / hidden / shards / unregistered / unlisted / owing`，缺字段时 hook 报 0 而不是猜。
+- **两处会静默杀死闸门的实测缺陷**：① project 层目录名由 cwd 逐字符替换得到，但平台把部分层写成小写；Windows 大小写不敏感使错误拼写照样查得到，于是基线键永不命中、已冻结的存量债务每轮被报成新债——改回按磁盘真名解析（`project_layer`）。② 仓 `core.autocrlf=true` 且无属性文件，checkout 把 `run.sh` 写成 CRLF，bash 把 CR 当命令一部分 ⇒ 新装的 hook 根本不运行且看起来像索引干净。补 `.gitattributes`（`*.sh/*.py/*.json eol=lf`）与断言。
+- **`03_TOOLS/sync_memory.py` 两处收口**：`memory.db` 快照继承活库的 WAL 模式，`-wal`/`-shm` 侧文件能让未经快照的行（含刚被删掉的 `chat_session` 正文）在下次打开时重新长进出货产物 ⇒ 快照后 `PRAGMA journal_mode=DELETE` 落盘并删侧文件，`git add` 边界另加 `:(exclude)` 双保险；manifest 表行数列原来一格两义，改为恒定「快照内行数」并把来源行数挪进处置列。
+- 测试 26（gate）+ 43（sync）项，全仓 discover 98 项通过；hook 快速路径实测 session-start ≈0.7 s、stop ≈0.6 s，单轮输出限 700 字符（开场读数每会话都占上下文）。
 - 版本升版与插件发布同轮进行（遵循本仓发布纪律：升版 → 测试 → commit → push → tag）。
 
 ## PROTOCOL v1.1 · 2026-12-23

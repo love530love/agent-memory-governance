@@ -254,10 +254,14 @@ def main():
     totals = dict((k, 0) for k in ("bytes", "entries", "long_lines", "dangling",
                                    "unregistered", "shards"))
     blocked, debt, fresh = [], [], {}
+    per_root = []
     for label, root in roots:
         if not os.path.isdir(root):
             print("[%s] MISSING  %s" % (label, root))
             blocked.append("%s:MISSING" % label)
+            per_root.append({"label": label, "root": os.path.abspath(root), "bytes": 0,
+                             "entries": 0, "hidden": 0, "shards": 0, "hard": ["MISSING"],
+                             "dangling_names": [], "unregistered_names": []})
             continue
         r = check_root(root, reach, stats=not a.no_stats)
         report(label, r)
@@ -288,6 +292,13 @@ def main():
         blocked.extend("%s:%s" % (label, v) for v in worse)
         fresh[r["root"]] = dict((k, r[k]) for _, k in RATCHET)
         fresh[r["root"]]["at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+        per_root.append({"label": label, "root": r["root"], "bytes": r["bytes"],
+                         "entries": r["entries"], "hidden": r["hidden"], "shards": r["shards"],
+                         "hard": hard + worse, "owing": owing,
+                         "dangling_names": r["dangling_names"],
+                         "unregistered": r["unregistered"], "unlisted": r["unlisted_shards"],
+                         "unregistered_names": r["unregistered_names"],
+                         "unlisted_names": r["unlisted_names"][:6]})
 
     print("=" * 68)
     rc = 1 if blocked else 0
@@ -312,7 +323,7 @@ def main():
         print("frozen debt (not blocking): %s" % " ".join(debt[:10]))
     print("verdict          %s" % ("OK" if not blocked else "NEEDS ACTION: " + " ".join(blocked)))
     if a.json:
-        print(json.dumps(dict(totals, budget=BUDGET, stats=not a.no_stats,
+        print(json.dumps(dict(totals, budget=BUDGET, stats=not a.no_stats, roots=per_root,
                               verdicts=sorted({b.split(":")[-1] for b in blocked}),
                               debt=debt, blocked=blocked)))
     return rc

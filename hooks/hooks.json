@@ -1,0 +1,32 @@
+{
+  "description": "记忆索引体检：开场注入压缩契约与热层读数，收工只报需要动手的项。任何失败都放行会话。",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash",
+            "args": ["${QODER_PLUGIN_ROOT}/hooks/run.sh", "session-start"],
+            "name": "memory-index-session-start",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "async": true,
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash",
+            "args": ["${QODER_PLUGIN_ROOT}/hooks/run.sh", "stop"],
+            "name": "memory-index-stop",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

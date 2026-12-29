@@ -1,0 +1,4 @@
+# Executed by an interpreter that reads bytes, not by git: a CRLF checkout breaks them.
+*.sh text eol=lf
+*.py text eol=lf
+*.json text eol=lf

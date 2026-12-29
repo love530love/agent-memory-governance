@@ -186,5 +186,28 @@ class Safety(Fixture):
         self.assertEqual(sorted(os.listdir(self.root)), before)
 
 
+class MachineInterface(Fixture):
+    """The Stop hook has to name the lost files, so the JSON must carry them."""
+
+    def test_json_names_the_files_behind_each_finding(self):
+        self.write("orphan.md", "nobody points here\n")
+        d = self.check(["--json"]).json
+        self.assertEqual(len(d["roots"]), 1)
+        r = d["roots"][0]
+        for key in ("label", "bytes", "entries", "hidden", "unregistered_names",
+                    "dangling_names", "hard"):
+            self.assertIn(key, r)
+        self.assertIn("orphan.md", r["unregistered_names"])
+
+    def test_json_reports_the_label_of_each_root(self):
+        other = os.path.join(self.tmp.name, "second")
+        os.mkdir(other)
+        with open(os.path.join(other, "MEMORY.md"), "w", encoding="utf-8") as f:
+            f.write("# index\n\n" + LINE)
+        r = run(["--root", self.root, "--root", other, "--json"])
+        self.assertEqual(sorted(x["label"] for x in r.json["roots"]),
+                         sorted([os.path.basename(self.root), "second"]))
+
+
 if __name__ == "__main__":
     unittest.main()
