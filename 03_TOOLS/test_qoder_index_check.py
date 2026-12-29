@@ -1,0 +1,190 @@
+#!/usr/bin/env python
+"""Tests for qoder_index_check.py -- the byte-budget authority for Qoder hot layers."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from types import SimpleNamespace
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOL = os.path.join(HERE, "qoder_index_check.py")
+LINE = "- [标题](deep-a.md) — 摘要\n"
+
+
+def run(args, env=None):
+    p = subprocess.run([sys.executable, TOOL] + args, capture_output=True, env=env)
+    return SimpleNamespace(rc=p.returncode,
+                           out=p.stdout.decode("utf-8", "replace"),
+                           err=p.stderr.decode("utf-8", "replace"),
+                           json=_last_json(p.stdout.decode("utf-8", "replace")))
+
+
+def _last_json(text):
+    for line in reversed(text.splitlines()):
+        line = line.strip()
+        if line.startswith("{"):
+            return json.loads(line)
+    return None
+
+
+class Fixture(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = self.tmp.name
+        self.bl = os.path.join(self.tmp.name, "baseline.json")
+        self.write("MEMORY.md", "# index\n\n" + LINE)
+        self.write("deep-a.md", "body\n")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, name, text):
+        with open(os.path.join(self.root, name), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def check(self, extra=()):
+        return run(["--root", self.root] + list(extra))
+
+
+class HappyPath(Fixture):
+    def test_clean_root_is_healthy(self):
+        r = self.check()
+        self.assertEqual(r.rc, 0, r.out)
+
+    def test_json_names_every_metric(self):
+        d = self.check(["--json"]).json
+        for key in ("bytes", "budget", "entries", "long_lines", "dangling",
+                    "unregistered", "shards", "verdicts"):
+            self.assertIn(key, d)
+
+
+class HardFailures(Fixture):
+    """These always block: a byte overflow silently deletes future entries."""
+
+    def test_over_byte_budget_blocks(self):
+        text = "# index\n\n" + LINE * 800
+        self.assertGreater(len(text.encode("utf-8")), 25_000)  # premise, so the test can't go vacuous
+        self.write("MEMORY.md", text)
+        r = self.check()
+        self.assertEqual(r.rc, 1)
+        self.assertIn("OVER-BUDGET", r.out)
+
+    def test_dangling_target_blocks(self):
+        self.write("MEMORY.md", "# index\n\n- [x](missing.md) — y\n")
+        self.assertEqual(self.check().rc, 1)
+        self.assertIn("DANGLING", self.check().out)
+
+    def test_budget_is_measured_in_bytes_not_chars(self):
+        # 9,000 CJK chars = 27,000 bytes: over the real limit, under a char limit.
+        self.write("MEMORY.md", "# 记" * 9000)
+        self.assertIn("OVER-BUDGET", self.check().out)
+
+
+class Ratchet(Fixture):
+    """Style debt that predates the baseline is reported, not blocked."""
+
+    def test_first_run_records_debt_without_blocking(self):
+        self.write("MEMORY.md", "# index\n\n- [" + "长" * 200 + "](deep-a.md)\n")
+        r = self.check(["--baseline", self.bl])
+        self.assertEqual(r.rc, 0, r.out)
+        self.assertIn("DEBT", r.out)
+
+    def test_rebase_then_new_violation_blocks(self):
+        self.check(["--baseline", self.bl, "--rebase"])
+        self.assertTrue(os.path.exists(self.bl))
+        self.write("MEMORY.md", "# index\n\n" + LINE + "- [" + "长" * 200 + "](deep-a.md)\n")
+        r = self.check(["--baseline", self.bl])
+        self.assertEqual(r.rc, 1, r.out)
+        self.assertIn("LONG-LINE", r.out)
+
+    def test_rebase_freezes_existing_debt(self):
+        self.write("MEMORY.md", "# index\n\n" + LINE + "- [" + "长" * 200 + "](deep-a.md)\n")
+        self.check(["--baseline", self.bl, "--rebase"])
+        self.assertEqual(self.check(["--baseline", self.bl]).rc, 0)
+
+    def test_unregistered_file_blocks_once_rebased(self):
+        self.check(["--baseline", self.bl, "--rebase"])
+        self.write("deep-new.md", "nobody points here\n")
+        r = self.check(["--baseline", self.bl])
+        self.assertEqual(r.rc, 1, r.out)
+        self.assertIn("UNREGISTERED", r.out)
+
+
+class StatsSwitch(Fixture):
+    """The hook path must be able to skip body reads without hiding hard failures."""
+
+    def test_no_stats_skips_body_metrics(self):
+        self.write("huge.md", "x" * 2000 + "\n")
+        full = self.check().out
+        fast = self.check(["--no-stats"]).out
+        self.assertRegex(full, r"unpageable\s+1\b")
+        self.assertIn("skipped: --no-stats", fast)
+        self.assertNotIn("skipped", full)
+
+    def test_no_stats_still_blocks_a_dangling_route(self):
+        self.write("MEMORY.md", "# index\n\n- [x](missing.md) — y\n")
+        self.assertEqual(self.check(["--no-stats"]).rc, 1)
+
+
+class Reachability(Fixture):
+    def test_cjk_adjacent_filename_still_counts_as_registered(self):
+        # Real index lines glue the target to CJK punctuation; a name that has to be pure
+        # ASCII would report these as lost files and train everyone to ignore the gate.
+        self.write("MEMORY.md", "# index\n\n- [见](deep-a.md)，另见 `deep-b.md`。\n")
+        self.write("deep-b.md", "body\n")
+        self.assertEqual(self.check().rc, 0)
+
+    def test_shard_mention_counts_as_registered(self):
+        self.write("MEMORY.md", "# index\n\n" + LINE + "- [分片](MEMORY-x.md) — 域\n")
+        self.write("MEMORY-x.md", "## TOC\n- 标题 → `deep-b.md`\n")
+        self.write("deep-b.md", "body\n")
+        self.assertEqual(self.check().rc, 0)
+
+    def test_shard_not_named_by_hot_layer_is_invisible(self):
+        self.write("MEMORY-x.md", "- 标题 → `deep-b.md`\n")
+        self.write("deep-b.md", "body\n")
+        out = self.check(["--baseline", self.bl, "--rebase"]).out
+        self.assertIn("UNLISTED-SHARD", out)
+        self.assertIn("UNREGISTERED", self.check(["--baseline", self.bl]).out)
+
+    def test_snapshot_target_lost_after_restructure_is_reach_break(self):
+        snap = os.path.join(self.tmp.name, "old.md")
+        self.write("MEMORY.md", "# index\n\n" + LINE + "- [分片](MEMORY-x.md) — 域\n")
+        self.write("MEMORY-x.md", "## TOC\n- 标题 → `deep-a.md`\n")
+        with open(snap, "w", encoding="utf-8") as f:
+            f.write("- [a](deep-a.md)\n- [lost](deep-lost.md)\n")
+        self.write("deep-lost.md", "body\n")
+        r = self.check(["--check-reach", snap])
+        self.assertEqual(r.rc, 1, r.out)
+        self.assertIn("REACH-BREAK", r.out)
+        self.assertIn("deep-lost.md", r.out)
+
+    def test_reach_snapshot_targets_still_listed_pass(self):
+        snap = os.path.join(self.tmp.name, "old.md")
+        with open(snap, "w", encoding="utf-8") as f:
+            f.write("- [a](deep-a.md)\n")
+        self.assertEqual(self.check(["--check-reach", snap]).rc, 0)
+
+
+class Safety(Fixture):
+    def test_missing_root_is_reported_not_silently_zero(self):
+        r = run(["--root", os.path.join(self.tmp.name, "nope")])
+        self.assertEqual(r.rc, 1)
+        self.assertIn("MISSING", r.out)
+
+    def test_report_survives_a_cp1252_stdio(self):
+        self.write("MEMORY.md", "# index\n\n- [中文" + "标题" * 60 + "](deep-a.md)\n")
+        env = dict(os.environ, PYTHONIOENCODING="cp1252")
+        r = run(["--root", self.root], env=env)
+        self.assertNotIn("UnicodeEncodeError", r.err)
+
+    def test_reads_and_writes_nothing_by_default(self):
+        before = sorted(os.listdir(self.root))
+        self.check()
+        self.assertEqual(sorted(os.listdir(self.root)), before)
+
+
+if __name__ == "__main__":
+    unittest.main()
