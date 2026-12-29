@@ -6,6 +6,8 @@ Qoder injects MEMORY.md and nothing else, truncated to the FIRST 25,000 BYTES
 entries are refused and never land, so the index silently stops accepting knowledge.
 Line and title limits are measured in CHARACTERS (150 / 60), which is exactly why a
 CJK-heavy index looks fine by chars while already losing entries by bytes.
+The budget byte count is the file's raw on-disk size: text-mode reads turn CRLF into LF and
+hide one byte per line, which understates usage -- the wrong direction for a budget gauge.
 
 Canonical index line: "- [title](file.md) — gist", title <=60 chars, whole line <=150.
 
@@ -60,6 +62,11 @@ def read_text(path):
         return f.read()
 
 
+def read_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
 def line_stats(text):
     """(line count, longest line) from one decode."""
     lines = text.split("\n")
@@ -105,11 +112,12 @@ def check_root(root, reach=None, stats=True):
             r["unpageable"] = r["fat_targets"] = None
         return r
 
-    hot = read_text(hot_path)
+    raw = read_bytes(hot_path)
+    hot = raw.decode("utf-8", "replace")
     lines = hot.split("\n")
     idx = [l for l in lines if l.startswith("- [")]
     parsed = [(l, LINE.match(l)) for l in idx]
-    r["bytes"] = len(hot.encode("utf-8"))
+    r["bytes"] = len(raw)
     r["lines"] = len(lines)
     r["entries"] = len(idx)
     r["long_lines"] = sum(1 for l in idx if len(l) > LINE_LIMIT)
@@ -117,8 +125,9 @@ def check_root(root, reach=None, stats=True):
     r["malformed"] = sum(1 for _, m in parsed if m is None)
 
     used = injected = 0
-    for l in lines:
-        used += len((l + "\n").encode("utf-8"))
+    line_bytes = [len(b) for b in raw.splitlines(keepends=True)]
+    for i, l in enumerate(lines):
+        used += line_bytes[i] if i < len(line_bytes) else 0
         if used > BUDGET:
             break
         if l.startswith("- ["):
@@ -233,7 +242,8 @@ def main():
     ap.add_argument("--rebase", action="store_true",
                     help="freeze current counts as the new expectation (human gate)")
     ap.add_argument("--check-reach", metavar="SNAPSHOT",
-                    help="MEMORY.md snapshot to prove every old route still lands")
+                    help="MEMORY.md snapshot to prove every old route still lands; "
+                         "needs exactly one --root because a snapshot belongs to one layer")
     ap.add_argument("--no-stats", action="store_true",
                     help="skip reading target bodies; for the SessionStart/Stop hook budget")
     ap.add_argument("--json", action="store_true", help="machine-readable summary on the last line")
@@ -253,6 +263,11 @@ def main():
 
     reach = None
     if a.check_reach:
+        if len(roots) != 1:
+            print("USAGE   --check-reach proves one hot layer; pass exactly one --root with it "
+                  "(got %d roots). A snapshot judged against a different layer reports routes "
+                  "that never existed there." % len(roots))
+            return 2
         if not os.path.exists(a.check_reach):
             print("MISSING  reach snapshot %s" % a.check_reach)
             return 1

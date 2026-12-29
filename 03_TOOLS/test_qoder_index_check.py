@@ -81,6 +81,29 @@ class HardFailures(Fixture):
         self.write("MEMORY.md", "# 记" * 9000)
         self.assertIn("OVER-BUDGET", self.check().out)
 
+    def test_json_bytes_is_the_raw_on_disk_size(self):
+        # Universal-newline reads drop one byte per CRLF, so a text-mode count is not the file size.
+        text = "# index\n\n" + LINE * 200
+        crlf = text.replace("\n", "\r\n").encode("utf-8")
+        self.assertGreater(len(crlf), len(text.encode("utf-8")))  # premise: the two readings differ
+        with open(os.path.join(self.root, "MEMORY.md"), "wb") as f:
+            f.write(crlf)
+        d = self.check(["--json"]).json
+        self.assertEqual(d["roots"][0]["bytes"], len(crlf))
+
+    def test_crlf_only_overflow_blocks(self):
+        # 24,999 B normalized, 25,171 B on disk: a text-mode count reads green while the slice cuts entries.
+        unit = "- [标题](deep-a.md) — " + "甲" * 40 + "\n"
+        text = "# index\n\n" + unit * 170
+        crlf = text.replace("\n", "\r\n").encode("utf-8")
+        self.assertLessEqual(len(text.encode("utf-8")), 25_000)
+        self.assertGreater(len(crlf), 25_000)
+        with open(os.path.join(self.root, "MEMORY.md"), "wb") as f:
+            f.write(crlf)
+        r = self.check()
+        self.assertEqual(r.rc, 1, r.out)
+        self.assertIn("OVER-BUDGET", r.out)
+
 
 class Ratchet(Fixture):
     """Style debt that predates the baseline is reported, not blocked."""
@@ -175,6 +198,24 @@ class Reachability(Fixture):
         out = self.check(["--check-reach", snap]).out
         self.assertIn("reach", out)
         self.assertRegex(out.replace(" ", ""), r"reach\d+/2")
+
+    def test_one_snapshot_cannot_be_judged_against_another_layer(self):
+        # A snapshot describes one hot layer. Applied to every root it invents REACH-BREAK
+        # on unrelated layers, which reads as a real rescue failure.
+        other = os.path.join(self.tmp.name, "other")
+        os.makedirs(other)
+        for d in (self.root, other):
+            with open(os.path.join(d, "MEMORY.md"), "w", encoding="utf-8") as f:
+                f.write("# index\n\n" + LINE)
+            with open(os.path.join(d, "deep-a.md"), "w", encoding="utf-8") as f:
+                f.write("body\n")
+        snap = os.path.join(self.tmp.name, "old.md")
+        with open(snap, "w", encoding="utf-8") as f:
+            f.write("- [a](deep-a.md)\n")
+        r = run(["--root", self.root, "--root", other, "--check-reach", snap])
+        self.assertEqual(r.rc, 2, r.out)
+        self.assertIn("--check-reach", r.out)
+        self.assertNotIn("REACH-BREAK", r.out)
 
     def test_reach_snapshot_with_no_routes_cannot_read_as_verified(self):
         snap = os.path.join(self.tmp.name, "old.md")
